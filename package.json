@@ -1,0 +1,212 @@
+{
+  "name": "arc-face",
+  "author": "famichu",
+  "version": "1.0.0",
+  "keywords": [
+    "pebble-app"
+  ],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Arc",
+    "uuid": "e332384a-82fc-48d3-9409-016d9adc2d1c",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": true
+    },
+    "configPage": "src/pkjs/config.html",
+    "capabilities": [
+      "configurable"
+    ],
+    "usesPermissions": [
+      {
+        "name": "Health",
+        "reason": "To show today's step count in the left badge",
+        "required": false
+      }
+    ],
+    "messageKeys": [
+      "battery",
+      "temp_low",
+      "temp_high",
+      "temp_unit",
+      "weather_code",
+      "date_us",
+      "hide_year",
+      "theme_mode",
+      "hand_mode",
+      "hand_backlight_only",
+      "slot0",
+      "slot1",
+      "slot2",
+      "sunrise",
+      "sunset"
+    ],
+    "resources": {
+      "media": [
+        {
+          "type": "font",
+          "name": "FONT_TIME_74",
+          "file": "fonts/time.ttf",
+          "compatibility": "3.0"
+        },
+        {
+          "type": "font",
+          "name": "FONT_DATE_24",
+          "file": "fonts/date.ttf",
+          "compatibility": "3.0"
+        },
+        {
+          "type": "font",
+          "name": "FONT_BADGE_14",
+          "file": "fonts/date.ttf",
+          "compatibility": "3.0"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_STEPS_LIGHT",
+          "file": "images/light/steps.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_SUN_LIGHT",
+          "file": "images/light/sun.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_PARTLY_CLOUDY_LIGHT",
+          "file": "images/light/partly_cloud.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_CLOUDY_LIGHT",
+          "file": "images/light/cloudy.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_LIGHT_RAIN_LIGHT",
+          "file": "images/light/light_rain.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_HEAVY_RAIN_LIGHT",
+          "file": "images/light/heavy_rain.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_LIGHT_SNOW_LIGHT",
+          "file": "images/light/light_snow.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_HEAVY_SNOW_LIGHT",
+          "file": "images/light/heavy_snow.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_RAIN_AND_SNOW_LIGHT",
+          "file": "images/light/rain_and_snow.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_UNKNOWN_LIGHT",
+          "file": "images/light/unknown.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_STEPS_DARK",
+          "file": "images/dark/steps.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_SUN_DARK",
+          "file": "images/dark/sun.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_PARTLY_CLOUDY_DARK",
+          "file": "images/dark/partly_cloud.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_CLOUDY_DARK",
+          "file": "images/dark/cloudy.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_LIGHT_RAIN_DARK",
+          "file": "images/dark/light_rain.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_HEAVY_RAIN_DARK",
+          "file": "images/dark/heavy_rain.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_LIGHT_SNOW_DARK",
+          "file": "images/dark/light_snow.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_HEAVY_SNOW_DARK",
+          "file": "images/dark/heavy_snow.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_RAIN_AND_SNOW_DARK",
+          "file": "images/dark/rain_and_snow.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_UNKNOWN_DARK",
+          "file": "images/dark/unknown.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
+        }
+      ]
+    }
+  }
+}

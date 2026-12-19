@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arc 表示設定</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px system-ui, -apple-system, sans-serif; margin: 0; padding: 20px; }
+  h1 { font-size: 21px; margin: 0 0 4px; }
+  h2 { font-size: 13px; font-weight: 600; color: #888; text-transform: uppercase;
+       letter-spacing: .05em; margin: 26px 0 6px; }
+  .group { border: 1px solid rgba(128,128,128,.35); border-radius: 10px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 11px; padding: 13px 15px;
+         border-bottom: 1px solid rgba(128,128,128,.25); }
+  .row:last-child { border-bottom: 0; }
+  .row span.cap { font-size: 12px; opacity: .6; text-transform: uppercase;
+                  letter-spacing: .05em; width: 74px; flex: 0 0 auto; }
+  select { flex: 1; padding: 9px; font-size: 15px; border-radius: 8px;
+           border: 1px solid rgba(128,128,128,.5); background: transparent; color: inherit; }
+  .sample { font-variant-numeric: tabular-nums; }
+  #status { font-size: 14px; color: #888; min-height: 20px; margin: 0 0 6px; }
+  #status.ok { color: #1a9e3f; }
+  #status.err { color: #c83c3c; }
+  .hint { font-size: 13px; opacity: .7; }
+</style>
+</head>
+<body>
+<h1>Arc</h1>
+<p id="status">アプリの起動を待っています…</p>
+
+<h2>日付の表記</h2>
+<div class="group">
+  <label class="row"><input type="radio" name="date_us" value="0">
+    <span class="sample">2026-12-18(金)</span></label>
+  <label class="row"><input type="radio" name="date_us" value="1">
+    <span class="sample">12/18/2026 (Fri)</span></label>
+  <label class="row"><input type="checkbox" id="hideYear">
+    <span style="font-size:15px">年を表示しない</span></label>
+</div>
+<p class="hint">ON にすると年だけ省き、区切りと曜日はそのままです（<span class="sample">12/19(土)</span> /
+   <span class="sample">12/19 (Sat)</span>）。</p>
+
+<h2>テーマ</h2>
+<div class="group">
+  <label class="row"><input type="radio" name="theme_mode" value="0"><span>ライト</span></label>
+  <label class="row"><input type="radio" name="theme_mode" value="1"><span>ダーク</span></label>
+  <label class="row"><input type="radio" name="theme_mode" value="2">
+    <span>日照に合わせる（日没でダーク）</span></label>
+</div>
+
+<h2>秒針</h2>
+<div class="group">
+  <label class="row"><input type="radio" name="hand_mode" value="5"><span>毎秒</span></label>
+  <label class="row"><input type="radio" name="hand_mode" value="4"><span>5 秒</span></label>
+  <label class="row"><input type="radio" name="hand_mode" value="3"><span>10 秒</span></label>
+  <label class="row"><input type="radio" name="hand_mode" value="2"><span>15 秒</span></label>
+  <label class="row"><input type="radio" name="hand_mode" value="1"><span>30 秒</span></label>
+  <label class="row"><input type="radio" name="hand_mode" value="0"><span>なし</span></label>
+  <label class="row"><input type="checkbox" id="handBacklight">
+    <span style="font-size:15px">バックライト点灯中のみ秒針を表示する</span></label>
+</div>
+<p class="hint">1 秒以外はすべて起床間隔そのものなので、間隔を長くするほどスリープ時間が増えます。
+   「バックライト点灯中のみ」を ON にすると、消灯中は秒針を描かず秒針のための起床も停止します
+   （時刻・日付の毎分更新はそのまま）。&lt;毎秒&gt; を選んだ場合も消灯中は分単位起床に下がります。</p>
+
+<h2>下部のステータス</h2>
+<div class="group">
+  <div class="row"><span class="cap">左</span>
+    <select name="slot0">
+      <option value="0">表示しない</option><option value="1">歩数</option>
+      <option value="2">スマホのバッテリー</option><option value="3">天気・気温</option>
+    </select></div>
+  <div class="row"><span class="cap">中央</span>
+    <select name="slot1">
+      <option value="0">表示しない</option><option value="1">歩数</option>
+      <option value="2">スマホのバッテリー</option><option value="3">天気・気温</option>
+    </select></div>
+  <div class="row"><span class="cap">右</span>
+    <select name="slot2">
+      <option value="0">表示しない</option><option value="1">歩数</option>
+      <option value="2">スマホのバッテリー</option><option value="3">天気・気温</option>
+    </select></div>
+</div>
+<p class="hint">表示しないを選ぶと、残った数が中央に寄って再配置されます。</p>
+
+<h2>温度の単位</h2>
+<div class="group">
+  <label class="row"><input type="radio" name="temp_unit" value="auto">
+    <span>スマホの設定に従う</span></label>
+  <label class="row"><input type="radio" name="temp_unit" value="C"><span>摂氏 °C</span></label>
+  <label class="row"><input type="radio" name="temp_unit" value="F"><span>華氏 °F</span></label>
+</div>
+
+<p class="hint">変更は即時に保存され、時計へ送信されます。戻るボタンで抜けても反映されたままです。
+   本体バッテリーは常時に時刻の上へ表示されます。</p>
+
+<script>
+// A bundled configPage talks to pebble-js-app.js over the config-message channel. With
+// configPage declared, the legacy pebblejs://close# redirect is not used at all.
+var statusEl = document.getElementById('status');
+var connected = false;
+
+function say(text, cls) {
+  statusEl.textContent = text;
+  statusEl.className = cls || '';
+}
+
+function radioValue(name) {
+  var el = document.querySelector('input[name="' + name + '"]:checked');
+  return el ? el.value : null;
+}
+
+function current() {
+  return {
+    date_us: radioValue('date_us') === '1',
+    hide_year: document.getElementById('hideYear').checked,
+    theme_mode: parseInt(radioValue('theme_mode'), 10),
+    hand_mode: parseInt(radioValue('hand_mode'), 10),
+    hand_backlight_only: document.getElementById('handBacklight').checked,
+    slots: [0, 1, 2].map(function (i) {
+      return parseInt(document.querySelector('select[name="slot' + i + '"]').value, 10);
+    }),
+    temp_unit: radioValue('temp_unit'),
+  };
+}
+
+function apply(state) {
+  if (!state) {
+    return;
+  }
+  [['date_us', state.date_us ? '1' : '0'],
+   ['theme_mode', String(state.theme_mode)],
+   ['hand_mode', String(state.hand_mode)],
+   ['temp_unit', state.temp_unit]].forEach(function (pair) {
+    var el = document.querySelector('input[name="' + pair[0] + '"][value="' + pair[1] + '"]');
+    if (el) { el.checked = true; }
+  });
+  var yearBox = document.getElementById('hideYear');
+  if (yearBox && state.hide_year !== undefined) {
+    yearBox.checked = !!state.hide_year;
+  }
+  var handBox = document.getElementById('handBacklight');
+  if (handBox && state.hand_backlight_only !== undefined) {
+    handBox.checked = !!state.hand_backlight_only;
+  }
+  [0, 1, 2].forEach(function (i) {
+    var select = document.querySelector('select[name="slot' + i + '"]');
+    if (select && state.slots && state.slots[i] !== undefined) {
+      select.value = String(state.slots[i]);
+    }
+  });
+}
+
+function send() {
+  if (!connected) {
+    say('まだアプリに接続していません。少し待ってからお試しください。', 'err');
+    return;
+  }
+  var config = current();
+  Pebble.sendMessage('pkjs', { type: 'set', config: config }).then(function (reply) {
+    if (reply && reply.error) {
+      say('保存に失敗しました: ' + reply.error, 'err');
+      return;
+    }
+    apply(reply);
+    say('保存しました', 'ok');
+  }, function (error) {
+    say('送信できませんでした: ' + (error && error.message ? error.message : error), 'err');
+  });
+}
+
+Pebble.addEventListener('ready', function (event) {
+  if (event.target !== 'pkjs') {
+    return;
+  }
+  connected = true;
+  Pebble.sendMessage('pkjs', { type: 'getState' }).then(function (state) {
+    apply(state);
+    say('接続しました', 'ok');
+  }, function () {
+    say('設定を読み込めませんでしたが、変更は送信できます。', 'err');
+  });
+});
+
+document.querySelectorAll('input, select').forEach(function (input) {
+  input.addEventListener('change', send);
+});
+</script>
+</body>
+</html>

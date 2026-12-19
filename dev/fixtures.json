@@ -1,0 +1,101 @@
+{
+  "weather/location": [
+    {
+      "instanceId": "tokyo",
+      "properties": {
+        "name": {
+          "shortText": {
+            "text": "東京"
+          }
+        },
+        "temperature": {
+          "numericValue": {
+            "value": 13,
+            "unit": "°C",
+            "min": -40,
+            "max": 60
+          },
+          "shortText": {
+            "text": "13°C"
+          }
+        },
+        "high": {
+          "numericValue": {
+            "value": 14,
+            "unit": "°C",
+            "min": -40,
+            "max": 60
+          },
+          "shortText": {
+            "text": "14°C"
+          }
+        },
+        "low": {
+          "numericValue": {
+            "value": 12,
+            "unit": "°C",
+            "min": -40,
+            "max": 60
+          },
+          "shortText": {
+            "text": "12°C"
+          }
+        },
+        "condition_code": {
+          "shortText": {
+            "text": "partly_cloudy"
+          },
+          "longText": {
+            "text": "partly_cloudy"
+          }
+        },
+        "condition": {
+          "shortText": {
+            "text": "晴れ時々曇り"
+          }
+        },
+        "sunrise": {
+          "timestamp": {
+            "value": 1797627600
+          }
+        },
+        "sunset": {
+          "timestamp": {
+            "value": 1797667200
+          }
+        }
+      }
+    }
+  ],
+  "phone/phone_state": [
+    {
+      "instanceId": "phone",
+      "properties": {
+        "battery_level": {
+          "numericValue": {
+            "value": 100,
+            "unit": "%",
+            "min": 0,
+            "max": 100
+          },
+          "shortText": {
+            "text": "100%"
+          }
+        },
+        "cell": {
+          "shortText": {
+            "text": "5G"
+          }
+        },
+        "wifi": {
+          "boolean": {
+            "value": true
+          },
+          "shortText": {
+            "text": "Wi-Fi"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+# pebble-tool build output
+build/
+.lock-waf*
+.waf-*
+waf-*
+*.pbw
+
+# python
+__pycache__/
+*.pyc
+
+# editor / OS
+.vscode/
+*.swp
+.DS_Store
