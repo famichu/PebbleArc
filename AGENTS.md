@@ -347,6 +347,20 @@ name's trailing number (`FONT_TIME_74` → 74), or an explicit `pixelHeight`.
   --layout-features='' --no-hinting --desubroutinize -o time.ttf
 ```
 
+## Thumbnail (menu icon)
+
+The image the Pebble app shows in its watchface list comes from the media entry flagged
+`"menuIcon": true` — there is no separate preview field in `appinfo.json` or the resource schema.
+
+- **Hard limit 25×25**: `process_sdk_resources.py` sets `max_menu_icon_dimensions=(25, 25)` and
+  `bld.fatal()`s above it. A 260×260 screenshot must be reduced.
+- **Exactly one** flagged entry, or `generate_appinfo.py` raises. With none, `.icon_resource_id`
+  becomes `DEFAULT_MENU_ICON` — that is the placeholder the list showed before.
+- `dev/make_thumbnail.py [source.png]` regenerates `resources/images/menu_icon.png`: downscale,
+  circular mask, then 25×25.
+- Verify by reading `build/gabbro/appinfo.auto.c` for `.icon_resource_id = RESOURCE_ID_MENU_ICON`;
+  the pixels live in `gabbro/app_resources.pbpack`, not as a loose file in the pbw.
+
 ## Bitmap icons (from `icon/`)
 
 The 10 supplied PNGs in `/mnt/d/Users/famichu/OneDrive/hobby/Pebble/simple/icon/` (9 weather

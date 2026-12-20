@@ -32,6 +32,28 @@ Nothing here needs a plugin of your own.
 PebbleKit JS subscribes to the two built-in plugins and pushes one AppMessage per envelope.
 Sending several messages within the same tick drops the last one, so batching is deliberate.
 
+## Thumbnail
+
+`resources/images/menu_icon.png` is registered with `"menuIcon": true`, which is what the Pebble
+app shows for the face in its watchface list. Two constraints are enforced by the SDK build:
+
+- **Maximum 25×25** — `process_sdk_resources.py` sets `max_menu_icon_dimensions=(25, 25)` and
+  calls `bld.fatal()` for anything larger, so the 260×260 screenshot cannot be used directly.
+- **Exactly one** entry may carry `menuIcon`; two raises `More than one resource is set to be your
+  menuIcon!`. With none at all the header falls back to `DEFAULT_MENU_ICON`, which is why the list
+  showed a placeholder.
+
+`dev/make_thumbnail.py` regenerates it: the face screenshot is downscaled, masked to a circle (so
+a round platform still reads round) and reduced to 25×25.
+
+```sh
+python dev/make_thumbnail.py docs/light.png
+```
+
+The result lands in the firmware header, not in `appinfo.json` — `build/gabbro/appinfo.auto.c`
+carries `.icon_resource_id = RESOURCE_ID_MENU_ICON`, and the pixels go into
+`gabbro/app_resources.pbpack`.
+
 ## Settings
 
 `package.json` declares `configPage`, so the mobile app renders `src/pkjs/config.html` and talks
