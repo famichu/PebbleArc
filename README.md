@@ -5,6 +5,9 @@ SDK 4.44 / pebble-tool 5.5.0. Version **1.00**.
 
 ![light](docs/light.png)
 
+`docs/social-preview.png` (1280×640) is the repository's social preview artwork — GitHub has no
+API for it, so it is uploaded from Settings → General → Social preview.
+
 ## What it shows
 
 | Element | Detail |

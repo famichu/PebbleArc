@@ -332,8 +332,8 @@ Each of these compiled or built cleanly and only showed up in a screenshot or an
 - **QEMU never lights its backlight but still renders screenshots at full brightness.** In the
   emulator `light_is_on()` stays false while the face background measures 255, so `emu-accel` /
   `emu-button` cannot exercise the lit branch of "backlight only". `ARC_LIGHT=1 pebble build`
-  forces `s_backlight_on` for that check alone. What remains device-only is whether the firmware
-  actually calls the `backlight_service` handler on real hardware.
+  forces `s_backlight_on` for that check alone. **Confirmed working on real hardware** (2026-12-20,
+  reported from the watch): the hand appears only while the backlight is lit.
 
 ## Fonts
 
