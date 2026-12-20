@@ -124,7 +124,7 @@ static bool s_date_us = false;
 static bool s_hide_year = false;
 static int32_t s_theme_mode = THEME_LIGHT;
 static int32_t s_hand_mode = HAND_SECOND;
-static bool s_hand_backlight_only = false;
+static bool s_hand_backlight_only = true;
 static bool s_backlight_on = false;
 static int32_t s_slots[BADGE_COUNT] = { SLOT_STEPS, SLOT_PHONE_BATTERY, SLOT_WEATHER };
 static int32_t s_sunrise = 0;
@@ -149,6 +149,62 @@ static const char *const s_weekday_en[7] = {
 static void prv_schedule_hand(void);
 static void prv_apply_tick_units(void);
 static void prv_tick_handler(struct tm *tick_time, TimeUnits units_changed);
+static void prv_apply_theme(void);
+
+// Settings live on the phone too, but the phone only pushes them once PebbleKit JS has booted,
+// which is hundreds of milliseconds after the first frame. Without a local copy every cold start
+// drew one flash of the default light palette before the real theme arrived, so the choices are
+// mirrored into app flash here and loaded before anything is drawn.
+#define SETTINGS_KEY 1
+#define SETTINGS_VERSION 1
+
+typedef struct {
+  uint32_t version;
+  int32_t date_us;
+  int32_t hide_year;
+  int32_t theme_mode;
+  int32_t hand_mode;
+  int32_t hand_backlight_only;
+  int32_t slots[BADGE_COUNT];
+  int32_t sunrise;
+  int32_t sunset;
+} Settings;
+
+static void prv_load_settings(void) {
+  Settings s;
+  int32_t read = persist_read_data(SETTINGS_KEY, &s, sizeof(s));
+  if (read != (int32_t)sizeof(s) || s.version != SETTINGS_VERSION) {
+    return;   // nothing stored yet, or written by an incompatible build: keep the defaults
+  }
+  s_date_us = s.date_us != 0;
+  s_hide_year = s.hide_year != 0;
+  s_theme_mode = s.theme_mode;
+  s_hand_mode = (s.hand_mode >= HAND_NONE && s.hand_mode <= HAND_SECOND) ? s.hand_mode : HAND_SECOND;
+  s_hand_backlight_only = s.hand_backlight_only != 0;
+  for (int i = 0; i < BADGE_COUNT; ++i) {
+    s_slots[i] = (s.slots[i] >= SLOT_NONE && s.slots[i] <= SLOT_WEATHER) ? s.slots[i] : SLOT_NONE;
+  }
+  s_sunrise = s.sunrise;
+  s_sunset = s.sunset;
+  s_has_sun_times = s.sunrise > 0 && s.sunset > 0;
+}
+
+static void prv_save_settings(void) {
+  Settings s = {
+    .version = SETTINGS_VERSION,
+    .date_us = s_date_us ? 1 : 0,
+    .hide_year = s_hide_year ? 1 : 0,
+    .theme_mode = s_theme_mode,
+    .hand_mode = s_hand_mode,
+    .hand_backlight_only = s_hand_backlight_only ? 1 : 0,
+    .sunrise = s_sunrise,
+    .sunset = s_sunset,
+  };
+  for (int i = 0; i < BADGE_COUNT; ++i) {
+    s.slots[i] = s_slots[i];
+  }
+  persist_write_data(SETTINGS_KEY, &s, sizeof(s));
+}
 
 // With "backlight only" on, the hand is a light-up-only affordance: it is hidden while the
 // screen is dark, and nothing is scheduled or woken for it either.
@@ -476,6 +532,7 @@ static void prv_inbox_received(DictionaryIterator *iterator, void *context) {
   bool weather_changed = false;
   bool hand_changed = false;
   bool theme_changed = false;
+  bool settings_changed = false;
   Tuple *tuple;
 
   for (tuple = dict_read_first(iterator); tuple; tuple = dict_read_next(iterator)) {
@@ -501,37 +558,47 @@ static void prv_inbox_received(DictionaryIterator *iterator, void *context) {
         s_weather_code = (uint8_t)value;
       } else if (tuple->key == MESSAGE_KEY_date_us) {
         s_date_us = value != 0;
+        settings_changed = true;
         prv_update_date_line();
       } else if (tuple->key == MESSAGE_KEY_hide_year) {
         s_hide_year = value != 0;
+        settings_changed = true;
         prv_update_date_line();
       } else if (tuple->key == MESSAGE_KEY_theme_mode) {
         s_theme_mode = value;
+        settings_changed = true;
         theme_changed = true;
       } else if (tuple->key == MESSAGE_KEY_hand_mode) {
         if (value >= HAND_NONE && value <= HAND_SECOND && value != s_hand_mode) {
           s_hand_mode = value;
+          settings_changed = true;
           hand_changed = true;
         }
       } else if (tuple->key == MESSAGE_KEY_hand_backlight_only) {
         bool next = value != 0;
         if (next != s_hand_backlight_only) {
           s_hand_backlight_only = next;
+          settings_changed = true;
           hand_changed = true;
         }
       } else if (tuple->key == MESSAGE_KEY_slot0) {
         s_slots[0] = value;
+        settings_changed = true;
       } else if (tuple->key == MESSAGE_KEY_slot1) {
         s_slots[1] = value;
+        settings_changed = true;
       } else if (tuple->key == MESSAGE_KEY_slot2) {
         s_slots[2] = value;
+        settings_changed = true;
       } else if (tuple->key == MESSAGE_KEY_sunrise) {
         s_sunrise = value;
         s_has_sun_times = true;
+        settings_changed = true;
         theme_changed = true;
       } else if (tuple->key == MESSAGE_KEY_sunset) {
         s_sunset = value;
         s_has_sun_times = true;
+        settings_changed = true;
         theme_changed = true;
       }
     }
@@ -547,6 +614,9 @@ static void prv_inbox_received(DictionaryIterator *iterator, void *context) {
   }
   if (theme_changed) {
     prv_apply_theme();
+  }
+  if (settings_changed) {
+    prv_save_settings();
   }
   layer_mark_dirty(s_root_layer);
 }
@@ -614,6 +684,8 @@ static void prv_window_unload(Window *window) {
 }
 
 static void prv_init(void) {
+  prv_load_settings();   // before anything reads a setting or draws a frame
+
   app_message_register_inbox_received(prv_inbox_received);
   app_message_open(1024, 128);
 
@@ -623,6 +695,7 @@ static void prv_init(void) {
 #else
   s_backlight_on = light_is_on();
 #endif
+  prv_apply_theme();
   backlight_service_subscribe(prv_backlight_changed);
   battery_state_service_subscribe(prv_battery_changed);
   prv_apply_tick_units();

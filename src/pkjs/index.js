@@ -80,7 +80,7 @@ function readConfig() {
     hide_year: preference('hide_year', '0') === '1',
     theme_mode: parseInt(preference('theme_mode', '0'), 10),
     hand_mode: parseInt(preference('hand_mode', '5'), 10),
-    hand_backlight_only: preference('hand_backlight_only', '0') === '1',
+    hand_backlight_only: preference('hand_backlight_only', '1') === '1',
     slots: [
       parseInt(preference('slot0', '1'), 10),
       parseInt(preference('slot1', '2'), 10),
