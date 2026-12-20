@@ -146,9 +146,40 @@ Budget: ~16 KB of resources against 256 KB, ~5 KB of RAM against 128 KB.
 
 ## Licence
 
-Source is licensed under the MIT Licence — see [LICENSE](LICENSE).
+Source and artwork are under the **MIT Licence** — see [LICENSE](LICENSE). That covers `src/`,
+`wscript`, `dev/`, `docs/` and `store/`.
 
-The bundled fonts in `resources/fonts/` are subsets of **Noto Sans JP**, which is licensed under
-the SIL Open Font Licence 1.00; that licence covers those files and any derivative subset. The
-status icons under `resources/images/` are original artwork distributed with this project under
-the same MIT terms as the source.
+`resources/fonts/time.ttf` and `resources/fonts/date.ttf` are **not** MIT. They are subsets of
+Noto Sans JP, licensed under the **SIL Open Font License, Version 1.1** (verified from the files'
+own `nameID 13`), whose full text ships in `resources/fonts/OFL.txt`. OFL condition 4 forbids
+distributing the font software under any other licence, so the MIT grant is to be read as
+excluding them.
+
+Attribution, carried in the font `name` table as well:
+
+```
+Copyright (c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+```
+
+The reserved name is `Source` only, so these Modified Versions keeping the `Noto Sans JP` family
+name are compliant. The status icons in `resources/images/` are original artwork generated for
+this project, under the same MIT terms as the source.
+
+## Store submission
+
+`dev/make_store_assets.py` builds `store/` from the two theme screenshots: the face is split along
+a 45-degree anti-diagonal (light upper-left, dark lower-right) and masked to a circle, then sized.
+
+| File | Size | Use |
+| --- | --- | --- |
+| `store/icon_small.png` | 80×80 | `--icon-small` (the appstore thumbnail) |
+| `store/icon_large.png` | 144×144 | `--icon-large` |
+| `store/gabbro_split.png` | 260×260 | `--screenshots` gallery, both themes in one |
+| `store/gabbro_light.png` / `gabbro_dark.png` | 260×260 | optional extra gallery shots |
+
+`pebble publish` infers the platform from the filename prefix, so keep the `gabbro_` names. These
+are **separate from `menuIcon`**, which only drives the on-watch launcher and Watchfaces list.
+
+```sh
+python dev/make_store_assets.py
+```
