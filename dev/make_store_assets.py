@@ -23,16 +23,17 @@ BACKGROUND = (8, 8, 10)
 
 
 def split_diagonal(light, dark):
-    """Light above-left of the 45-degree line, dark below-right, with an anti-aliased seam."""
-    size = FACE * SUPERSAMPLE
-    l = light.resize((size, size), Image.LANCZOS).convert("RGB")
-    d = dark.resize((size, size), Image.LANCZOS).convert("RGB")
+    """Light above-left of the 45-degree line, dark below-right, with an anti-aliased seam.
 
-    mask = Image.new("L", (size, size), 0)
-    ImageDraw.Draw(mask).polygon(
-        [(0, 0), (size, 0), (0, size)], fill=255)   # upper-left triangle
-    big = Image.composite(l, d, mask)
-    return big.resize((FACE, FACE), Image.LANCZOS)
+    Only the mask is supersampled. Resampling the artwork itself (260 -> 2080 -> 260) softened
+    the glyphs and made LANCZOS ring by ~45 levels next to them, which a tolerance-based check
+    then misreports as a seam error.
+    """
+    big = FACE * SUPERSAMPLE
+    mask = Image.new("L", (big, big), 0)
+    ImageDraw.Draw(mask).polygon([(0, 0), (big, 0), (0, big)], fill=255)  # upper-left triangle
+    mask = mask.resize((FACE, FACE), Image.LANCZOS)
+    return Image.composite(light.convert("RGB"), dark.convert("RGB"), mask)
 
 
 def circular(img):
