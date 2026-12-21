@@ -130,7 +130,6 @@ static int32_t s_slots[BADGE_COUNT] = { SLOT_STEPS, SLOT_PHONE_BATTERY, SLOT_WEA
 static int32_t s_sunrise = 0;
 static int32_t s_sunset = 0;
 static bool s_has_sun_times = false;
-static bool s_watch_charging = false;
 
 static const Palette *s_pal = &s_palette_light;
 
@@ -364,6 +363,18 @@ static void prv_draw_watch_battery(GContext *ctx) {
                 : GColorInchworm;
   graphics_context_set_fill_color(ctx, fill);
   graphics_fill_rect(ctx, GRect(shell_x + 2, shell_y + 2, fill_w, shell_h - 4), 0, GCornerNone);
+
+  // Charging marker, left of the cell. A filled polygon was tried first and measured as a 6x5
+  // wedge at this size - unreadable. Offline rasterisation showed three 1px strokes read as a
+  // bolt at 7x12, need no image asset, and pick up the palette ink colour for free.
+  if (state.is_charging) {
+    const int16_t bx = shell_x - 9;
+    const int16_t by = shell_y - 2;
+    graphics_context_set_stroke_color(ctx, s_pal->ink);
+    graphics_draw_line(ctx, GPoint(bx + 5, by), GPoint(bx + 2, by + 5));
+    graphics_draw_line(ctx, GPoint(bx + 2, by + 5), GPoint(bx + 5, by + 5));
+    graphics_draw_line(ctx, GPoint(bx + 5, by + 5), GPoint(bx + 2, by + 11));
+  }
 }
 
 // ---------------------------------------------------------------- second hand
@@ -437,7 +448,6 @@ static void prv_update_date_line(void) {
 
 static void prv_update_watch_battery(void) {
   BatteryChargeState state = battery_state_service_peek();
-  s_watch_charging = state.is_charging;
   snprintf(s_watch_battery_text, sizeof(s_watch_battery_text), "%d%%", (int)state.charge_percent);
 }
 
