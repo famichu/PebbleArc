@@ -367,16 +367,18 @@ static void prv_draw_watch_battery(GContext *ctx) {
   graphics_context_set_fill_color(ctx, fill);
   graphics_fill_rect(ctx, GRect(shell_x + 2, shell_y + 2, fill_w, shell_h - 4), 0, GCornerNone);
 
-  // Charging marker, stamped across the middle of the cell. Three 1px strokes rather than a
-  // filled polygon, which rasterises to an unreadable blob at this size. Same 4 px width as
-  // before but shortened from 12 px to the cell height so it reads as being inside the battery.
+  // Charging marker, stamped across the cell. Three 1px strokes rather than a filled polygon,
+  // which rasterises to an unreadable blob at this size. 6x12 so it overhangs the 14x8 cell by
+  // 2px top and bottom, which reads better than a bolt clipped inside it.
+  // ChromeYellow (#FFAA00) rather than Yellow (#FFFF00): measured against the white face the
+  // luminance gap is 79 instead of 29, so pure yellow would all but vanish in light mode.
   if (state.is_charging) {
-    const int16_t bx = shell_x + (shell_w - 4) / 2;
-    const int16_t by = shell_y + (shell_h - 8) / 2;
-    graphics_context_set_stroke_color(ctx, s_pal->ink);
-    graphics_draw_line(ctx, GPoint(bx + 3, by), GPoint(bx, by + 3));
-    graphics_draw_line(ctx, GPoint(bx, by + 3), GPoint(bx + 3, by + 3));
-    graphics_draw_line(ctx, GPoint(bx + 3, by + 3), GPoint(bx, by + 7));
+    const int16_t bx = shell_x + (shell_w - 6) / 2;
+    const int16_t by = shell_y + (shell_h - 12) / 2;
+    graphics_context_set_stroke_color(ctx, GColorChromeYellow);
+    graphics_draw_line(ctx, GPoint(bx + 5, by), GPoint(bx, by + 5));
+    graphics_draw_line(ctx, GPoint(bx, by + 5), GPoint(bx + 5, by + 5));
+    graphics_draw_line(ctx, GPoint(bx + 5, by + 5), GPoint(bx, by + 11));
   }
 }
 
