@@ -23,7 +23,7 @@ Layout (260x260, centre 130,130):
 | Slot | Where it comes from | Path |
 | --- | --- | --- |
 | Steps | the watch itself | `health_service_sum_today(HealthMetricStepCount)`, `Health` in `usesPermissions` |
-| Watch battery | the watch itself | `battery_state_service_peek()` → `charge_percent` / `is_charging`, drawn above the time |
+| Watch battery | the watch itself | `battery_state_service_peek()` → `charge_percent`, plus a bolt over the cell while `is_charging`; drawn above the time |
 | Phone battery | built-in `phone/phone_state` | PKJS `subscribeToSource` → `battery_level` (iOS: 5% steps) |
 | Weather | built-in `weather/location` | `low` / `high` / `condition_code` → `12~14°C` + icon |
 | Solar theme | built-in `weather/location` | `sunrise` / `sunset` as `timestamp`; the watch decides day/night on its own ticks |
@@ -122,6 +122,8 @@ events** on any platform, so there is no click handler here. gabbro is round, 64
 pebble build                                   # normal build
 ARC_PREVIEW=1 pebble build                     # bakes sample readings into the face
 ARC_DARK=1 pebble build                        # starts in the dark palette, for screenshots
+ARC_LIGHT=1 pebble build                       # pretends the backlight is lit (QEMU never lights)
+ARC_CHARGE=1 pebble build                      # pretends the watch is on the dock
 pebble install --emulator gabbro --vnc
 pebble screenshot --emulator gabbro --vnc --scale 2 --no-open shot.png
 pebble kill                                    # restart to re-read fixtures

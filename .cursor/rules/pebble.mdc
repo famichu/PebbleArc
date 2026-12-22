@@ -23,7 +23,7 @@ Layout (260x260, centre 130,130):
 | Slot | Where it comes from | Path |
 | --- | --- | --- |
 | Steps | the watch itself | `health_service_sum_today(HealthMetricStepCount)`, `Health` in `usesPermissions` |
-| Watch battery | the watch itself | `battery_state_service_peek()` → `charge_percent` / `is_charging`, drawn above the time |
+| Watch battery | the watch itself | `battery_state_service_peek()` → `charge_percent`, plus a bolt over the cell while `is_charging`; drawn above the time |
 | Phone battery | built-in `phone/phone_state` | PKJS `subscribeToSource` → `battery_level` (iOS: 5% steps) |
 | Weather | built-in `weather/location` | `low` / `high` / `condition_code` → `12~14°C` + icon |
 | Solar theme | built-in `weather/location` | `sunrise` / `sunset` as `timestamp`; the watch decides day/night on its own ticks |
@@ -36,6 +36,9 @@ Five settings live in the bundled `configPage` (`src/pkjs/config.html`), persist
 `localStorage` and pushed as `date_us` / `theme_mode` / `hand_mode` / `slot0..2` / `temp_unit`:
 
 - **Date layout**: `2026-12-18(金)` or `12/18/2026 (Fri)` — both use slashes.
+- **Hide the year** (`hide_year`): drops only the year component, keeping the separators and the
+  weekday → `12/18(金)` / `12/18 (Fri)`. Measured effect: the date band shrinks from 157 px to
+  95 px wide, staying centred at x=130 with the same 25 px height.
 - **Theme**: `0` light, `1` dark, `2` solar (dark between sunset and sunrise). One `Palette`
   struct swaps every colour, including the hand, badge outlines and cloud; the battery fills keep
   their own green/orange/red so they read on both. Solar re-evaluates on every minute tick.
@@ -119,6 +122,8 @@ events** on any platform, so there is no click handler here. gabbro is round, 64
 pebble build                                   # normal build
 ARC_PREVIEW=1 pebble build                     # bakes sample readings into the face
 ARC_DARK=1 pebble build                        # starts in the dark palette, for screenshots
+ARC_LIGHT=1 pebble build                       # pretends the backlight is lit (QEMU never lights)
+ARC_CHARGE=1 pebble build                      # pretends the watch is on the dock
 pebble install --emulator gabbro --vnc
 pebble screenshot --emulator gabbro --vnc --scale 2 --no-open shot.png
 pebble kill                                    # restart to re-read fixtures
@@ -329,8 +334,8 @@ Each of these compiled or built cleanly and only showed up in a screenshot or an
 - **QEMU never lights its backlight but still renders screenshots at full brightness.** In the
   emulator `light_is_on()` stays false while the face background measures 255, so `emu-accel` /
   `emu-button` cannot exercise the lit branch of "backlight only". `ARC_LIGHT=1 pebble build`
-  forces `s_backlight_on` for that check alone. What remains device-only is whether the firmware
-  actually calls the `backlight_service` handler on real hardware.
+  forces `s_backlight_on` for that check alone. **Confirmed working on real hardware** (2026-12-20,
+  reported from the watch): the hand appears only while the backlight is lit.
 
 ## Fonts
 
@@ -343,6 +348,20 @@ name's trailing number (`FONT_TIME_74` → 74), or an explicit `pixelHeight`.
 ~/pebble/tools/.venv/bin/python -m fontTools.subset light.ttf --text="0123456789:" \
   --layout-features='' --no-hinting --desubroutinize -o time.ttf
 ```
+
+## Thumbnail (menu icon)
+
+The image the Pebble app shows in its watchface list comes from the media entry flagged
+`"menuIcon": true` — there is no separate preview field in `appinfo.json` or the resource schema.
+
+- **Hard limit 25×25**: `process_sdk_resources.py` sets `max_menu_icon_dimensions=(25, 25)` and
+  `bld.fatal()`s above it. A 260×260 screenshot must be reduced.
+- **Exactly one** flagged entry, or `generate_appinfo.py` raises. With none, `.icon_resource_id`
+  becomes `DEFAULT_MENU_ICON` — that is the placeholder the list showed before.
+- `dev/make_thumbnail.py [source.png]` regenerates `resources/images/menu_icon.png`: downscale,
+  circular mask, then 25×25.
+- Verify by reading `build/gabbro/appinfo.auto.c` for `.icon_resource_id = RESOURCE_ID_MENU_ICON`;
+  the pixels live in `gabbro/app_resources.pbpack`, not as a loose file in the pbw.
 
 ## Bitmap icons (from `icon/`)
 

@@ -357,6 +357,9 @@ static void prv_draw_watch_battery(GContext *ctx) {
   graphics_fill_rect(ctx, GRect(shell_x + shell_w + 1, shell_y + 2, 2, 4), 0, GCornerNone);
 
   BatteryChargeState state = battery_state_service_peek();
+#ifdef FACE_PREVIEW_CHARGE
+  state.is_charging = true;   // QEMU takes emu-battery --charging but never surfaces it here
+#endif
   int16_t fill_w = (int16_t)((shell_w - 4) * state.charge_percent / 100);
   GColor fill = state.charge_percent <= 15 ? GColorRed
                 : state.charge_percent <= 35 ? GColorSunsetOrange
@@ -364,16 +367,16 @@ static void prv_draw_watch_battery(GContext *ctx) {
   graphics_context_set_fill_color(ctx, fill);
   graphics_fill_rect(ctx, GRect(shell_x + 2, shell_y + 2, fill_w, shell_h - 4), 0, GCornerNone);
 
-  // Charging marker, left of the cell. A filled polygon was tried first and measured as a 6x5
-  // wedge at this size - unreadable. Offline rasterisation showed three 1px strokes read as a
-  // bolt at 7x12, need no image asset, and pick up the palette ink colour for free.
+  // Charging marker, stamped across the middle of the cell. Three 1px strokes rather than a
+  // filled polygon, which rasterises to an unreadable blob at this size. Same 4 px width as
+  // before but shortened from 12 px to the cell height so it reads as being inside the battery.
   if (state.is_charging) {
-    const int16_t bx = shell_x - 9;
-    const int16_t by = shell_y - 2;
+    const int16_t bx = shell_x + (shell_w - 4) / 2;
+    const int16_t by = shell_y + (shell_h - 8) / 2;
     graphics_context_set_stroke_color(ctx, s_pal->ink);
-    graphics_draw_line(ctx, GPoint(bx + 5, by), GPoint(bx + 2, by + 5));
-    graphics_draw_line(ctx, GPoint(bx + 2, by + 5), GPoint(bx + 5, by + 5));
-    graphics_draw_line(ctx, GPoint(bx + 5, by + 5), GPoint(bx + 2, by + 11));
+    graphics_draw_line(ctx, GPoint(bx + 3, by), GPoint(bx, by + 3));
+    graphics_draw_line(ctx, GPoint(bx, by + 3), GPoint(bx + 3, by + 3));
+    graphics_draw_line(ctx, GPoint(bx + 3, by + 3), GPoint(bx, by + 7));
   }
 }
 

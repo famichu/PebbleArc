@@ -42,6 +42,13 @@ def configure(ctx):
         for platform_env in ctx.all_envs.values():
             platform_env.append_value('CFLAGS', '-DFACE_PREVIEW_LIGHT')
 
+    # ARC_CHARGE=1 pretends the watch is on the dock. pebble emu-battery --charging is sent to
+    # QEMU but never surfaces through battery_state_service_peek(), so this is the only way to
+    # see the charging bolt here.
+    if os.environ.get('ARC_CHARGE'):
+        for platform_env in ctx.all_envs.values():
+            platform_env.append_value('CFLAGS', '-DFACE_PREVIEW_CHARGE')
+
 
 def build(ctx):
     ctx.load('pebble_sdk')
