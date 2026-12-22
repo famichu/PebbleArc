@@ -19,6 +19,39 @@ BOX_W = 40
 BOX_H = 26
 WHITE_LUMA = 200      # anything at or above this is treated as "the artwork's white"
 
+# The charging bolt is authored dot by dot at its final size and is one fixed colour in both
+# themes, so it must not go through the 40x26 light/dark pipeline above.
+BOLT_NAME = "charging.png"
+BOLT_COLOUR = (255, 170, 0)   # GColorChromeYellow, the palette entry picked for contrast
+
+
+def tint(im, colour):
+    out = im.copy()
+    op = out.load()
+    for y in range(im.height):
+        for x in range(im.width):
+            if op[x, y][3]:
+                op[x, y] = (colour[0], colour[1], colour[2], op[x, y][3])
+    return out
+
+
+def make_bolt(src_dir):
+    src = os.path.join(src_dir, BOLT_NAME)
+    if not os.path.exists(src):
+        print("no %s, skipping the charging bolt" % BOLT_NAME)
+        return
+    bolt = Image.open(src).convert("RGBA")
+    tinted = tint(bolt, BOLT_COLOUR)
+    dst = os.path.join(OUT, BOLT_NAME)
+    os.makedirs(OUT, exist_ok=True)
+    tinted.save(dst)
+    filled = sum(1 for y in range(bolt.height) for x in range(bolt.width)
+                 if tinted.getpixel((x, y))[3] > 0)
+    print("%-18s -> %s  %dx%d, %d px tinted %s"
+          % (BOLT_NAME, os.path.relpath(dst, os.path.dirname(OUT)),
+             bolt.width, bolt.height, filled, '#%02X%02X%02X' % BOLT_COLOUR))
+
+
 
 def fit(im):
     """Scale the whole canvas into BOX_W x BOX_H, centred on a transparent frame."""
@@ -49,10 +82,13 @@ def main():
         os.makedirs(os.path.join(OUT, sub), exist_ok=True)
     for path in sorted(glob.glob(os.path.join(SRC, "*.png"))):
         name = os.path.basename(path)
+        if name == BOLT_NAME:
+            continue
         im = fit(Image.open(path).convert("RGBA"))
         im.save(os.path.join(OUT, "dark", name))
         to_light(im).save(os.path.join(OUT, "light", name))
         print("%-18s -> %dx%d" % (name, im.width, im.height))
+    make_bolt(SRC)
     print("\nwrote", OUT)
 
 

@@ -101,6 +101,7 @@ static const int8_t s_weather_icon[9] = {
 
 static GBitmap *s_icons[IC_COUNT];
 static bool s_icons_are_dark_variant;
+static GBitmap *s_charging_icon;   // one fixed ChromeYellow asset, shared by both themes
 
 static Window *s_window;
 static Layer *s_root_layer;
@@ -223,25 +224,30 @@ static void prv_unload_icons(void) {
       s_icons[i] = NULL;
     }
   }
+  if (s_charging_icon) {
+    gbitmap_destroy(s_charging_icon);
+    s_charging_icon = NULL;
+  }
 }
 
 static void prv_load_icons(void) {
   bool want_dark = (s_pal == &s_palette_dark);
-  if (s_icons[0] && want_dark == s_icons_are_dark_variant) {
-    return;
+  if (!s_icons[0] || want_dark != s_icons_are_dark_variant) {
+    prv_unload_icons();
+    s_icons_are_dark_variant = want_dark;
+    const uint32_t *res = want_dark ? s_res_dark : s_res_light;
+    for (int i = 0; i < IC_COUNT; ++i) {
+      s_icons[i] = gbitmap_create_with_resource(res[i]);
+    }
   }
-  prv_unload_icons();
-  s_icons_are_dark_variant = want_dark;
-  const uint32_t *res = want_dark ? s_res_dark : s_res_light;
-  for (int i = 0; i < IC_COUNT; ++i) {
-    s_icons[i] = gbitmap_create_with_resource(res[i]);
+  if (!s_charging_icon) {
+    s_charging_icon = gbitmap_create_with_resource(RESOURCE_ID_ICON_CHARGING);
   }
 }
 
 // GCompOpSet is what applies the PNG alpha; without it the transparent field paints as a box.
 // Restore GCompOpAssign afterwards so the text and vector layers keep overwriting normally.
-static void prv_draw_icon(GContext *ctx, int index, GPoint centre) {
-  GBitmap *bitmap = (index >= 0 && index < IC_COUNT) ? s_icons[index] : NULL;
+static void prv_draw_bitmap_centred(GContext *ctx, GBitmap *bitmap, GPoint centre) {
   if (!bitmap) {
     return;
   }
@@ -251,6 +257,10 @@ static void prv_draw_icon(GContext *ctx, int index, GPoint centre) {
   graphics_context_set_compositing_mode(ctx, GCompOpSet);
   graphics_draw_bitmap_in_rect(ctx, bitmap, dst);
   graphics_context_set_compositing_mode(ctx, GCompOpAssign);
+}
+
+static void prv_draw_icon(GContext *ctx, int index, GPoint centre) {
+  prv_draw_bitmap_centred(ctx, (index >= 0 && index < IC_COUNT) ? s_icons[index] : NULL, centre);
 }
 
 static void prv_draw_phone_battery(GContext *ctx, GPoint c) {
@@ -367,18 +377,13 @@ static void prv_draw_watch_battery(GContext *ctx) {
   graphics_context_set_fill_color(ctx, fill);
   graphics_fill_rect(ctx, GRect(shell_x + 2, shell_y + 2, fill_w, shell_h - 4), 0, GCornerNone);
 
-  // Charging marker, stamped across the cell. Three 1px strokes rather than a filled polygon,
-  // which rasterises to an unreadable blob at this size. 6x12 so it overhangs the 14x8 cell by
-  // 2px top and bottom, which reads better than a bolt clipped inside it.
-  // ChromeYellow (#FFAA00) rather than Yellow (#FFFF00): measured against the white face the
-  // luminance gap is 79 instead of 29, so pure yellow would all but vanish in light mode.
+  // Charging marker, centred on the cell. The artwork is the user's own dot-by-dot 6x12 bolt
+  // (icon/charging.png), tinted to ChromeYellow at build time by dev/make_icons.py: measured
+  // against the surfaces it crosses, #FFAA00 sits 79 from the white face and 44 from the green
+  // fill, where pure #FFFF00 would only be 29 and 6.
   if (state.is_charging) {
-    const int16_t bx = shell_x + (shell_w - 6) / 2;
-    const int16_t by = shell_y + (shell_h - 12) / 2;
-    graphics_context_set_stroke_color(ctx, GColorChromeYellow);
-    graphics_draw_line(ctx, GPoint(bx + 5, by), GPoint(bx, by + 5));
-    graphics_draw_line(ctx, GPoint(bx, by + 5), GPoint(bx + 5, by + 5));
-    graphics_draw_line(ctx, GPoint(bx + 5, by + 5), GPoint(bx, by + 11));
+    prv_draw_bitmap_centred(ctx, s_charging_icon,
+                            GPoint(shell_x + shell_w / 2, shell_y + shell_h / 2));
   }
 }
 

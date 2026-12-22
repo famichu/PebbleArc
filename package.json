@@ -213,6 +213,13 @@
           "file": "images/dark/unknown.png",
           "memoryFormat": "8Bit",
           "spaceOptimization": "storage"
+        },
+        {
+          "type": "bitmap",
+          "name": "ICON_CHARGING",
+          "file": "images/charging.png",
+          "memoryFormat": "8Bit",
+          "spaceOptimization": "storage"
         }
       ]
     }
