@@ -258,9 +258,6 @@ static void prv_load_icons(void) {
 
 // ---------------------------------------------------------------- split theme
 
-#define SPLIT_ARC_STEPS 72
-#define SPLIT_RADIUS 190   // half the 260x260 diagonal is ~184, so this still covers the corners
-
 // Light is the side where sin(phi - theta) > 0, theta being the hour-hand angle measured
 // clockwise from 12. Written as a cross product that is sin(theta)*py + cos(theta)*px.
 // Checked at 6:00 (theta=180, sin=0, cos=-1) where it reduces to -px: a point on the left has
@@ -274,7 +271,13 @@ static bool prv_is_dark_side(int16_t x, int16_t y) {
   return (s_split_sin * py + s_split_cos * px) <= 0;
 }
 
+// In split mode the whole face is painted with the light palette and the dark half is inverted
+// afterwards by prv_remap_dark_half(), so nothing here may pre-select dark artwork - that would
+// invert twice.
 static const Palette *prv_pal_at(int16_t x, int16_t y) {
+  if (s_theme_mode == THEME_SPLIT) {
+    return &s_palette_light;
+  }
   return prv_is_dark_side(x, y) ? &s_palette_dark : &s_palette_light;
 }
 
@@ -287,22 +290,65 @@ static void prv_update_split(void) {
   s_split_cos = cos_lookup(s_split_angle);
 }
 
-static void prv_fill_dark_half(GContext *ctx) {
-  GPoint pts[SPLIT_ARC_STEPS + 2];
-  pts[0].x = FACE_CENTRE_X;
-  pts[0].y = FACE_CENTRE_Y;
-  for (int i = 0; i <= SPLIT_ARC_STEPS; ++i) {
-    int32_t a = s_split_angle + (TRIG_MAX_ANGLE / 2) + (i * TRIG_MAX_ANGLE) / (SPLIT_ARC_STEPS * 2);
-    pts[i + 1].x = FACE_CENTRE_X + (int16_t)((sin_lookup(a) * SPLIT_RADIUS) / TRIG_MAX_RATIO);
-    pts[i + 1].y = FACE_CENTRE_Y - (int16_t)((cos_lookup(a) * SPLIT_RADIUS) / TRIG_MAX_RATIO);
+// gabbro's frame buffer holds one GColor8 per pixel: bits 7:6 alpha, bits 5:0 the palette index.
+// The two palettes differ in exactly four indices - white/black swap for the background and ink,
+// dark grey/light grey swap for the muted and badge tones - so flipping those on the dark half
+// turns a light-painted face into the dark theme without touching anything else. The charging bolt
+// keeps its yellow because it is not one of these indices.
+static uint8_t prv_invert_pixel(uint8_t v) {
+  const uint8_t alpha = v & 0xC0;
+  switch (v & 0x3F) {
+    case 0x3F: return (uint8_t)(alpha | 0x00);
+    case 0x00: return (uint8_t)(alpha | 0x3F);
+    case 0x15: return (uint8_t)(alpha | 0x2A);
+    case 0x2A: return (uint8_t)(alpha | 0x15);
+    default: return v;
   }
-  GPathInfo info = { .num_points = SPLIT_ARC_STEPS + 2, .points = pts };
-  GPath *path = gpath_create(&info);
-  if (path) {
-    graphics_context_set_fill_color(ctx, s_palette_dark.background);
-    gpath_draw_filled(ctx, path);
-    gpath_destroy(path);
+}
+
+// There is no clipping rectangle in this SDK, so the dark half is produced by post-processing the
+// captured frame buffer rather than by masking the draw. The half-plane is a straight line through
+// the centre, so one division per row gives the boundary column and the pass stays contiguous.
+static void prv_remap_dark_half(GContext *ctx) {
+  GBitmap *fb = graphics_capture_frame_buffer(ctx);
+  if (!fb) {
+    return;
   }
+
+  const GRect bounds = gbitmap_get_bounds(fb);
+  const int32_t s = s_split_sin;
+  const int32_t c = s_split_cos;
+
+  for (int16_t y = bounds.origin.y; y < bounds.origin.y + bounds.size.h; ++y) {
+    GBitmapDataRowInfo info = gbitmap_get_data_row_info(fb, y);
+    int16_t first = info.min_x;
+    int16_t last = info.max_x;
+    if (last < first) {
+      continue;   // row lies outside the round panel
+    }
+
+    if (c == 0) {
+      if (s * (y - FACE_CENTRE_Y) > 0) {
+        continue;   // the whole row is on the light side
+      }
+    } else {
+      const int32_t edge = FACE_CENTRE_X - (s * (y - FACE_CENTRE_Y)) / c;
+      if (c > 0) {
+        last = (edge < last) ? (int16_t)edge : last;
+      } else {
+        first = (edge > first) ? (int16_t)edge : first;
+      }
+      if (last < first) {
+        continue;
+      }
+    }
+
+    for (int16_t x = first; x <= last; ++x) {
+      info.data[x] = prv_invert_pixel(info.data[x]);
+    }
+  }
+
+  graphics_release_frame_buffer(ctx, fb);
 }
 
 // ---------------------------------------------------------------- text layout
@@ -397,14 +443,14 @@ static void prv_draw_bitmap_centred(GContext *ctx, GBitmap *bitmap, GPoint centr
   graphics_context_set_compositing_mode(ctx, GCompOpAssign);
 }
 
-// Picks the ink variant for whichever half the icon centre falls in, so a badge sitting on the
-// dark side of a split face gets its white artwork and vice versa.
+// Picks the ink variant for whichever palette the icon centre falls in. In split mode that is
+// always the light artwork, because prv_remap_dark_half() inverts it together with everything else.
 static void prv_draw_icon(GContext *ctx, int index, GPoint centre) {
   if (index < 0 || index >= IC_COUNT) {
     return;
   }
-  prv_draw_bitmap_centred(ctx, s_icons[prv_is_dark_side(centre.x, centre.y) ? 1 : 0][index],
-                          centre);
+  const bool dark = prv_pal_at(centre.x, centre.y) == &s_palette_dark;
+  prv_draw_bitmap_centred(ctx, s_icons[dark ? 1 : 0][index], centre);
 }
 
 static void prv_draw_phone_battery(GContext *ctx, GPoint c) {
@@ -572,14 +618,10 @@ static void prv_draw_hand(GContext *ctx) {
 static void prv_face_draw(Layer *layer, GContext *ctx) {
   prv_update_split();
 
-  // In split mode s_pal is pinned to light, so this stays the light ground that the dark half is
-  // painted over. There is no clipping API in this SDK, so the second region has to be drawn as a
-  // filled shape rather than by masking a repaint.
+  // Everything is painted from s_pal, which is the light palette in split mode; the dark half is
+  // produced at the end by inverting the frame buffer there.
   graphics_context_set_fill_color(ctx, s_pal->background);
   graphics_fill_rect(ctx, layer_get_bounds(layer), 0, GCornerNone);
-  if (s_theme_mode == THEME_SPLIT) {
-    prv_fill_dark_half(ctx);
-  }
 
   if (prv_hand_should_draw()) {
     prv_draw_hand(ctx);
@@ -589,6 +631,10 @@ static void prv_face_draw(Layer *layer, GContext *ctx) {
 
   prv_draw_text(ctx, s_time_buffer, s_time_font, ADV_TIME, 0, FACE_WIDTH, 34, 80, false);
   prv_draw_text(ctx, s_date_buffer, s_date_font, ADV_DATE, 0, FACE_WIDTH, 116, 30, false);
+
+  if (s_theme_mode == THEME_SPLIT) {
+    prv_remap_dark_half(ctx);
+  }
 }
 
 // ---------------------------------------------------------------- updates

@@ -51,22 +51,34 @@ The hour hand is the boundary: the half clockwise-ahead of it is light, the othe
 
 - `prv_is_dark_side(x, y)` tests `sin(theta)*py + cos(theta)*px <= 0` with theta the hour angle
   clockwise from 12, cached per frame by `prv_update_split()`. No division: the sign is enough.
-- **There is no clipping API in this SDK** (no `graphics_context_set_clip_rect`; `layer_set_clips`
-  is only a boolean for child layers) and **no text measurement** (no `graphics_text_size`, no
-  `TextMeasured`). So the background is painted as `s_pal->background` (light in split mode, dark
-  in dark mode), then the dark half drawn over it as a 74-point `gpath` sector of radius 190, and
-  strings are laid out **one character at a time** by `prv_draw_text()` using advances measured
-  offline from the shipped TTFs (time em 74: digit 40, ':' 19 — date em 24: digit 13, '/' 10,
-  '-'/'('/')' 8, CJK 24, '%' 22, '~' 13, 'C' 16, '°' 9; badge is date.ttf at em 14, scaled).
-  Digits are tabular in both fonts, which is what makes this tractable.
+- **The split is a frame-buffer post-process, not a paint order.** There is no clipping rectangle in
+  this SDK (`layer_set_clips` only toggles a layer's own frame), so nothing can restrict a glyph to
+  one side of a slanted line. Instead the whole face is drawn with the **light palette only** and
+  `prv_remap_dark_half()` then captures the frame buffer and inverts the dark half:
+  `graphics_capture_frame_buffer()` → per row `gbitmap_get_data_row_info()` (its `min_x`/`max_x` are
+  the round panel's chord) → `data[x] = prv_invert_pixel(data[x])` → `graphics_release_frame_buffer()`.
+  Graphics calls do nothing while the buffer is captured, so this must be the last thing in the
+  update proc. The boundary is a straight line through the centre, so one division per row yields
+  the edge column and each row's remap is contiguous.
+- gabbro's frame buffer is **one GColor8 per pixel: bits 7:6 alpha, bits 5:0 the palette index**
+  (`GColorWhiteARGB8` = 0xFF, black 0xC0, dark grey 0xD5, light grey 0xEA). The two palettes differ
+  in exactly four indices, so `prv_invert_pixel` swaps 63↔0 and 21↔42 and leaves everything else —
+  notably the yellow charging bolt — alone. That is why every element (text, rings, icons, the hand)
+  inverts for free, including glyphs that straddle the line.
+- **Consequence: in split mode nothing may pre-select dark artwork.** `prv_apply_theme()` pins
+  `s_pal` to light, `prv_pal_at()` returns light, and `prv_draw_icon()` therefore takes the light ink
+  variant — otherwise the remap would invert it a second time.
+- **There is no text measurement** (no `graphics_text_size`, no `TextMeasured`), so strings are still
+  laid out **one character at a time** by `prv_draw_text()` against advances measured offline from
+  the shipped TTFs (time em 74: digit 40, ':' 19 — date em 24: digit 13, '/' 10, '-'/'('/')' 8,
+  CJK 24, '%' 22, '~' 13, 'C' 16, '°' 9; badge is date.ttf at em 14, scaled). Digits are tabular in
+  both fonts, which is what makes this tractable. This is layout only; colour now comes from the
+  remap, not from per-character palette selection.
 - **`GTextOverflowModeFill` truncates with an ellipsis** — pebble.h:5122 defines it as "acts like
   GTextOverflowModeTrailingEllipsis". A box exactly as wide as the advance turns any glyph whose
   true advance rounds up (':' at 18.5, '°' at 8.4) into `…`, so every character is drawn into a box
   of `advance + TEXT_BOX_SLACK` and only *positioned* by the advance.
-- Both icon ink variants are loaded permanently (`s_icons[2][IC_COUNT]`) because a split face
-  needs light and dark artwork on screen at the same time.
-- `prv_apply_theme()` pins `s_pal` to light in split mode; every draw call goes through
-  `prv_pal_at()` instead of reading `s_pal` directly.
+- Both icon ink variants stay resident (`s_icons[2][IC_COUNT]`) for the plain dark theme.
 - **Second hand**: `0` none, `1` 30s, `2` 15s, `3` 10s, `4` 5s, `5` every second. Only
   `HAND_SECOND` uses `SECOND_UNIT`; **1..4 wake through `app_timer_register()`**, because
   `TimeUnits` has no sub-minute granularity and skipping draws on `SECOND_UNIT` would not reduce
