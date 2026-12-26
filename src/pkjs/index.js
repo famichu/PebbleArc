@@ -99,7 +99,7 @@ function writeConfig(config) {
     next.hide_year = config.hide_year;
     localStorage.setItem('hide_year', config.hide_year ? '1' : '0');
   }
-  if (typeof config.theme_mode === 'number' && config.theme_mode >= 0 && config.theme_mode <= 2) {
+  if (typeof config.theme_mode === 'number' && config.theme_mode >= 0 && config.theme_mode <= 3) {
     next.theme_mode = config.theme_mode;
     localStorage.setItem('theme_mode', String(config.theme_mode));
   }

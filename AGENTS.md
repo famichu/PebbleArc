@@ -39,9 +39,30 @@ Five settings live in the bundled `configPage` (`src/pkjs/config.html`), persist
 - **Hide the year** (`hide_year`): drops only the year component, keeping the separators and the
   weekday → `12/18(金)` / `12/18 (Fri)`. Measured effect: the date band shrinks from 157 px to
   95 px wide, staying centred at x=130 with the same 25 px height.
-- **Theme**: `0` light, `1` dark, `2` solar (dark between sunset and sunrise). One `Palette`
-  struct swaps every colour, including the hand, badge outlines and cloud; the battery fills keep
-  their own green/orange/red so they read on both. Solar re-evaluates on every minute tick.
+- **Theme**: `0` light, `1` dark, `2` solar (dark between sunset and sunrise), `3` split. One
+  `Palette` struct swaps every colour, including the hand, badge outlines and cloud; the battery
+  fills keep their own green/orange/red so they read on both. Solar re-evaluates on every minute
+  tick.
+
+### Split theme (`theme_mode` 3)
+
+The hour hand is the boundary: the half clockwise-ahead of it is light, the other half dark. At
+06:00 that puts light on the left, at 12:00 on the right, at 03:00 below, at 09:00 above.
+
+- `prv_is_dark_side(x, y)` tests `sin(theta)*py + cos(theta)*px <= 0` with theta the hour angle
+  clockwise from 12, cached per frame by `prv_update_split()`. No division: the sign is enough.
+- **There is no clipping API in this SDK** (no `graphics_context_set_clip_rect`; `layer_set_clips`
+  is only a boolean for child layers) and **no text measurement** (no `graphics_text_size`, no
+  `TextMeasured`). So the background is painted as light, then the dark half drawn over it as a
+  74-point `gpath` sector of radius 190, and strings are laid out **one character at a time** by
+  `prv_draw_text()` using advances measured offline from the shipped TTFs (time em 74: digit 40,
+  ':' 18.5 — date em 24: digit 13, '/' 10, '-'/'('/')' 8, CJK 24, '%' 22, '~' 13, 'C' 15, '°' 8;
+  badge is date.ttf at em 14, scaled). Digits are tabular in both fonts, which is what makes this
+  tractable.
+- Both icon ink variants are loaded permanently (`s_icons[2][IC_COUNT]`) because a split face
+  needs light and dark artwork on screen at the same time.
+- `prv_apply_theme()` pins `s_pal` to light in split mode; every draw call goes through
+  `prv_pal_at()` instead of reading `s_pal` directly.
 - **Second hand**: `0` none, `1` 30s, `2` 15s, `3` 10s, `4` 5s, `5` every second. Only
   `HAND_SECOND` uses `SECOND_UNIT`; **1..4 wake through `app_timer_register()`**, because
   `TimeUnits` has no sub-minute granularity and skipping draws on `SECOND_UNIT` would not reduce

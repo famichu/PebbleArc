@@ -48,7 +48,7 @@ enum {
   WEATHER_UNKNOWN,
 };
 
-enum { THEME_LIGHT = 0, THEME_DARK, THEME_SOLAR };
+enum { THEME_LIGHT = 0, THEME_DARK, THEME_SOLAR, THEME_SPLIT };
 
 enum { HAND_NONE = 0, HAND_30S, HAND_15S, HAND_10S, HAND_5S, HAND_SECOND };
 
@@ -99,9 +99,16 @@ static const int8_t s_weather_icon[9] = {
   IC_LIGHT_SNOW, IC_HEAVY_SNOW, IC_RAIN_AND_SNOW, IC_UNKNOWN,
 };
 
-static GBitmap *s_icons[IC_COUNT];
-static bool s_icons_are_dark_variant;
+// Both ink variants are always resident: the split theme needs light and dark artwork on
+// screen at the same time, and 10 icons cost about 10 KB against a 128 KB budget.
+static GBitmap *s_icons[2][IC_COUNT];   // [0] light artwork, [1] dark artwork
 static GBitmap *s_charging_icon;   // one fixed ChromeYellow asset, shared by both themes
+
+// Hour-hand direction, cached per frame for the split theme: sin/cos of the angle measured
+// clockwise from 12, over TRIG_MAX_RATIO.
+static int32_t s_split_angle;
+static int32_t s_split_sin;
+static int32_t s_split_cos;
 
 static Window *s_window;
 static Layer *s_root_layer;
@@ -218,10 +225,12 @@ static bool prv_hand_should_draw(void) {
 // ---------------------------------------------------------------- icons
 
 static void prv_unload_icons(void) {
-  for (int i = 0; i < IC_COUNT; ++i) {
-    if (s_icons[i]) {
-      gbitmap_destroy(s_icons[i]);
-      s_icons[i] = NULL;
+  for (int v = 0; v < 2; ++v) {
+    for (int i = 0; i < IC_COUNT; ++i) {
+      if (s_icons[v][i]) {
+        gbitmap_destroy(s_icons[v][i]);
+        s_icons[v][i] = NULL;
+      }
     }
   }
   if (s_charging_icon) {
@@ -230,18 +239,139 @@ static void prv_unload_icons(void) {
   }
 }
 
+// Both variants load once and stay resident, so any element can pick its own ink at draw time.
 static void prv_load_icons(void) {
-  bool want_dark = (s_pal == &s_palette_dark);
-  if (!s_icons[0] || want_dark != s_icons_are_dark_variant) {
-    prv_unload_icons();
-    s_icons_are_dark_variant = want_dark;
-    const uint32_t *res = want_dark ? s_res_dark : s_res_light;
+  if (!s_icons[0][0]) {
     for (int i = 0; i < IC_COUNT; ++i) {
-      s_icons[i] = gbitmap_create_with_resource(res[i]);
+      s_icons[0][i] = gbitmap_create_with_resource(s_res_light[i]);
+    }
+  }
+  if (!s_icons[1][0]) {
+    for (int i = 0; i < IC_COUNT; ++i) {
+      s_icons[1][i] = gbitmap_create_with_resource(s_res_dark[i]);
     }
   }
   if (!s_charging_icon) {
     s_charging_icon = gbitmap_create_with_resource(RESOURCE_ID_ICON_CHARGING);
+  }
+}
+
+// ---------------------------------------------------------------- split theme
+
+#define SPLIT_ARC_STEPS 72
+#define SPLIT_RADIUS 190   // half the 260x260 diagonal is ~184, so this still covers the corners
+
+// Light is the side where sin(phi - theta) > 0, theta being the hour-hand angle measured
+// clockwise from 12. Written as a cross product that is sin(theta)*py + cos(theta)*px.
+// Checked at 6:00 (theta=180, sin=0, cos=-1) where it reduces to -px: a point on the left has
+// px<0 so the cross product is positive, i.e. left is light - the reference behaviour.
+static bool prv_is_dark_side(int16_t x, int16_t y) {
+  if (s_theme_mode != THEME_SPLIT) {
+    return s_pal == &s_palette_dark;
+  }
+  int32_t px = x - FACE_CENTRE_X;
+  int32_t py = y - FACE_CENTRE_Y;
+  return (s_split_sin * py + s_split_cos * px) <= 0;
+}
+
+static const Palette *prv_pal_at(int16_t x, int16_t y) {
+  return prv_is_dark_side(x, y) ? &s_palette_dark : &s_palette_light;
+}
+
+static void prv_update_split(void) {
+  time_t now = time(NULL);
+  struct tm *t = localtime(&now);
+  int32_t minutes = (t->tm_hour % 12) * 60 + t->tm_min;   // 30 deg/hour, 0.5 deg/minute
+  s_split_angle = (minutes * TRIG_MAX_ANGLE) / 720;
+  s_split_sin = sin_lookup(s_split_angle);
+  s_split_cos = cos_lookup(s_split_angle);
+}
+
+static void prv_fill_dark_half(GContext *ctx) {
+  GPoint pts[SPLIT_ARC_STEPS + 2];
+  pts[0].x = FACE_CENTRE_X;
+  pts[0].y = FACE_CENTRE_Y;
+  for (int i = 0; i <= SPLIT_ARC_STEPS; ++i) {
+    int32_t a = s_split_angle + (TRIG_MAX_ANGLE / 2) + (i * TRIG_MAX_ANGLE) / (SPLIT_ARC_STEPS * 2);
+    pts[i + 1].x = FACE_CENTRE_X + (int16_t)((sin_lookup(a) * SPLIT_RADIUS) / TRIG_MAX_RATIO);
+    pts[i + 1].y = FACE_CENTRE_Y - (int16_t)((cos_lookup(a) * SPLIT_RADIUS) / TRIG_MAX_RATIO);
+  }
+  GPathInfo info = { .num_points = SPLIT_ARC_STEPS + 2, .points = pts };
+  GPath *path = gpath_create(&info);
+  if (path) {
+    graphics_context_set_fill_color(ctx, s_palette_dark.background);
+    gpath_draw_filled(ctx, path);
+    gpath_destroy(path);
+  }
+}
+
+// ---------------------------------------------------------------- text layout
+
+enum { ADV_TIME, ADV_DATE, ADV_BADGE };
+
+static int16_t prv_utf8_len(uint8_t c) {
+  if (c < 0xC0) return 1;
+  if (c < 0xE0) return 2;
+  if (c < 0xF0) return 3;
+  return 4;
+}
+
+// Advances measured from the shipped TTFs with PIL. Digits are tabular in both fonts.
+// time.ttf em 74: digit 40, ':' 18.5. date.ttf em 24: digit 13, '/' 9.5, '-' 8, '(' ')' 7.6,
+// CJK 24 (full width), '%' 21.5, '~' 12.8, 'C' 15, '°' 8.4. The badge font is date.ttf at em 14.
+static int16_t prv_date24_adv(uint8_t c, int16_t n) {
+  if (n >= 3) return 24;
+  if (n == 2) return 8;
+  if (c >= '0' && c <= '9') return 13;
+  switch (c) {
+    case '/': return 10;
+    case '-': return 8;
+    case '(': return 8;
+    case ')': return 8;
+    case '%': return 22;
+    case '~': return 13;
+    case 'C': return 15;
+    default: return 13;
+  }
+}
+
+static int16_t prv_adv(int kind, const uint8_t *s, int16_t n) {
+  if (kind == ADV_TIME) {
+    return (s[0] == ':') ? 18 : 40;
+  }
+  int16_t base = prv_date24_adv(s[0], n);
+  return (kind == ADV_BADGE) ? (int16_t)((base * 14 + 12) / 24) : base;
+}
+
+// Draws a string centred inside [box_x, box_x + box_w] one character at a time, taking the
+// palette of whichever side each glyph lands on. This SDK has no clipping API and no text
+// measurement, so per-character placement against a precomputed advance table is the only way
+// to split a string across the two halves.
+static void prv_draw_text(GContext *ctx, const char *text, GFont font, int kind,
+                          int16_t box_x, int16_t box_w, int16_t y, int16_t h, bool muted) {
+  const uint8_t *p = (const uint8_t *)text;
+  int32_t total = 0;
+  while (*p) {
+    int16_t n = prv_utf8_len(*p);
+    total += prv_adv(kind, p, n);
+    p += n;
+  }
+
+  int16_t x = (int16_t)(box_x + (box_w - total) / 2);
+  p = (const uint8_t *)text;
+  while (*p) {
+    int16_t n = prv_utf8_len(*p);
+    int16_t adv = prv_adv(kind, p, n);
+    char one[5] = { 0, 0, 0, 0, 0 };
+    for (int16_t i = 0; i < n; ++i) {
+      one[i] = (char)p[i];
+    }
+    const Palette *pal = prv_pal_at((int16_t)(x + adv / 2), (int16_t)(y + h / 2));
+    graphics_context_set_text_color(ctx, muted ? pal->muted : pal->ink);
+    graphics_draw_text(ctx, one, font, GRect(x, y, adv, h),
+                       GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+    x += adv;
+    p += n;
   }
 }
 
@@ -259,18 +389,25 @@ static void prv_draw_bitmap_centred(GContext *ctx, GBitmap *bitmap, GPoint centr
   graphics_context_set_compositing_mode(ctx, GCompOpAssign);
 }
 
+// Picks the ink variant for whichever half the icon centre falls in, so a badge sitting on the
+// dark side of a split face gets its white artwork and vice versa.
 static void prv_draw_icon(GContext *ctx, int index, GPoint centre) {
-  prv_draw_bitmap_centred(ctx, (index >= 0 && index < IC_COUNT) ? s_icons[index] : NULL, centre);
+  if (index < 0 || index >= IC_COUNT) {
+    return;
+  }
+  prv_draw_bitmap_centred(ctx, s_icons[prv_is_dark_side(centre.x, centre.y) ? 1 : 0][index],
+                          centre);
 }
 
 static void prv_draw_phone_battery(GContext *ctx, GPoint c) {
+  const Palette *pal = prv_pal_at(c.x, c.y);
   const int16_t shell_x = c.x - 16;
   const int16_t shell_y = c.y - 13;
   const int16_t shell_w = 30;
   const int16_t shell_h = 15;
-  graphics_context_set_stroke_color(ctx, s_pal->ink);
+  graphics_context_set_stroke_color(ctx, pal->ink);
   graphics_draw_round_rect(ctx, GRect(shell_x, shell_y, shell_w, shell_h), 3);
-  graphics_context_set_fill_color(ctx, s_pal->ink);
+  graphics_context_set_fill_color(ctx, pal->ink);
   graphics_fill_rect(ctx, GRect(shell_x + shell_w + 1, c.y - 9, 3, 7), 1, GCornersRight);
 
   if (s_battery_level >= 0) {
@@ -327,7 +464,10 @@ static void prv_draw_badges(GContext *ctx) {
       FACE_CENTRE_Y + (int16_t)((cos_lookup(angle) * BADGE_ARC_RADIUS) / TRIG_MAX_RATIO),
     };
 
-    graphics_context_set_stroke_color(ctx, s_pal->badge);
+    // The ring takes the palette of whichever side its centre falls on; it is only 64 px across
+    // so splitting the stroke itself would buy nothing.
+    const Palette *pal = prv_pal_at(c.x, c.y);
+    graphics_context_set_stroke_color(ctx, pal->badge);
     graphics_draw_round_rect(ctx, GRect(c.x - BADGE_RADIUS, c.y - BADGE_RADIUS,
                                         BADGE_RADIUS * 2, BADGE_RADIUS * 2), BADGE_RADIUS);
 
@@ -340,10 +480,8 @@ static void prv_draw_badges(GContext *ctx) {
       prv_draw_icon(ctx, index, GPoint(c.x, c.y - 9));
     }
 
-    graphics_context_set_text_color(ctx, s_pal->ink);
-    graphics_draw_text(ctx, prv_slot_label(chosen[i]), s_badge_font,
-                       GRect(c.x - BADGE_RADIUS, c.y + 4, BADGE_RADIUS * 2, 18),
-                       GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+    prv_draw_text(ctx, prv_slot_label(chosen[i]), s_badge_font, ADV_BADGE,
+                  (int16_t)(c.x - BADGE_RADIUS), BADGE_RADIUS * 2, (int16_t)(c.y + 4), 18, false);
   }
 }
 
@@ -351,19 +489,18 @@ static void prv_draw_badges(GContext *ctx) {
 
 static void prv_draw_watch_battery(GContext *ctx) {
   const int16_t text_x = FACE_CENTRE_X - WB_TEXT_W / 2 + 6;
-  graphics_context_set_text_color(ctx, s_pal->muted);
-  graphics_draw_text(ctx, s_watch_battery_text, s_badge_font,
-                     GRect(text_x, WB_Y, WB_TEXT_W, 18),
-                     GTextOverflowModeFill, GTextAlignmentCenter, NULL);
+  prv_draw_text(ctx, s_watch_battery_text, s_badge_font, ADV_BADGE,
+                text_x, WB_TEXT_W, WB_Y, 18, true);
 
   // Small horizontal cell to the left of the percentage.
   const int16_t shell_w = 14;
   const int16_t shell_h = 8;
   const int16_t shell_x = text_x - shell_w - 3;
   const int16_t shell_y = WB_Y + 3;
-  graphics_context_set_stroke_color(ctx, s_pal->muted);
+  const Palette *pal = prv_pal_at((int16_t)(shell_x + shell_w / 2), (int16_t)(shell_y + shell_h / 2));
+  graphics_context_set_stroke_color(ctx, pal->muted);
   graphics_draw_round_rect(ctx, GRect(shell_x, shell_y, shell_w, shell_h), 2);
-  graphics_context_set_fill_color(ctx, s_pal->muted);
+  graphics_context_set_fill_color(ctx, pal->muted);
   graphics_fill_rect(ctx, GRect(shell_x + shell_w + 1, shell_y + 2, 2, 4), 0, GCornerNone);
 
   BatteryChargeState state = battery_state_service_peek();
@@ -410,7 +547,10 @@ static void prv_draw_hand(GContext *ctx) {
     pts[i].y = FACE_CENTRE_Y + (int16_t)((-radii[i] * cs + offs[i] * sn) / TRIG_MAX_RATIO);
   }
 
-  graphics_context_set_fill_color(ctx, s_pal->hand);
+  // Colour picked at the bar's own midpoint, so it stays visible whichever half it rides.
+  const int16_t mx = (int16_t)(FACE_CENTRE_X + ((sn * ((HAND_INNER_RADIUS + HAND_OUTER_RADIUS) / 2)) / TRIG_MAX_RATIO));
+  const int16_t my = (int16_t)(FACE_CENTRE_Y - ((cs * ((HAND_INNER_RADIUS + HAND_OUTER_RADIUS) / 2)) / TRIG_MAX_RATIO));
+  graphics_context_set_fill_color(ctx, prv_pal_at(mx, my)->hand);
   GPathInfo info = { .num_points = 4, .points = pts };
   GPath *path = gpath_create(&info);
   if (path) {
@@ -422,8 +562,15 @@ static void prv_draw_hand(GContext *ctx) {
 // ---------------------------------------------------------------- drawing
 
 static void prv_face_draw(Layer *layer, GContext *ctx) {
-  graphics_context_set_fill_color(ctx, s_pal->background);
+  prv_update_split();
+
+  // Light underneath, then the dark half painted over it. There is no clipping API in this SDK,
+  // so the second region has to be drawn as a filled shape rather than by masking a repaint.
+  graphics_context_set_fill_color(ctx, s_palette_light.background);
   graphics_fill_rect(ctx, layer_get_bounds(layer), 0, GCornerNone);
+  if (s_theme_mode == THEME_SPLIT) {
+    prv_fill_dark_half(ctx);
+  }
 
   if (prv_hand_should_draw()) {
     prv_draw_hand(ctx);
@@ -431,11 +578,8 @@ static void prv_face_draw(Layer *layer, GContext *ctx) {
   prv_draw_badges(ctx);
   prv_draw_watch_battery(ctx);
 
-  graphics_context_set_text_color(ctx, s_pal->ink);
-  graphics_draw_text(ctx, s_time_buffer, s_time_font, GRect(0, 34, FACE_WIDTH, 80),
-                     GTextOverflowModeFill, GTextAlignmentCenter, NULL);
-  graphics_draw_text(ctx, s_date_buffer, s_date_font, GRect(0, 116, FACE_WIDTH, 30),
-                     GTextOverflowModeFill, GTextAlignmentCenter, NULL);
+  prv_draw_text(ctx, s_time_buffer, s_time_font, ADV_TIME, 0, FACE_WIDTH, 34, 80, false);
+  prv_draw_text(ctx, s_date_buffer, s_date_font, ADV_DATE, 0, FACE_WIDTH, 116, 30, false);
 }
 
 // ---------------------------------------------------------------- updates
@@ -477,22 +621,24 @@ static void prv_update_steps(void) {
 #endif
 }
 
-// Solar theme needs re-evaluating at least once a minute, which the tick already gives us.
+// Solar and split need re-evaluating at least once a minute, which the tick already gives us.
 static void prv_apply_theme(void) {
   bool dark;
-  if (s_theme_mode == THEME_SOLAR) {
+  if (s_theme_mode == THEME_SPLIT) {
+    dark = false;   // s_pal is only the base; prv_pal_at() overrides it per region
+  } else if (s_theme_mode == THEME_SOLAR) {
     time_t now = time(NULL);
     dark = s_has_sun_times && (now < (time_t)s_sunrise || now >= (time_t)s_sunset);
   } else {
     dark = (s_theme_mode == THEME_DARK);
   }
+
   const Palette *next = dark ? &s_palette_dark : &s_palette_light;
   if (next != s_pal) {
     s_pal = next;
     if (s_window) {
       window_set_background_color(s_window, s_pal->background);
     }
-    prv_load_icons();   // swaps in the ink variant that reads against the new background
   }
 }
 
@@ -585,7 +731,7 @@ static void prv_inbox_received(DictionaryIterator *iterator, void *context) {
         settings_changed = true;
         prv_update_date_line();
       } else if (tuple->key == MESSAGE_KEY_theme_mode) {
-        s_theme_mode = value;
+        s_theme_mode = (value >= THEME_LIGHT && value <= THEME_SPLIT) ? value : THEME_LIGHT;
         settings_changed = true;
         theme_changed = true;
       } else if (tuple->key == MESSAGE_KEY_hand_mode) {
