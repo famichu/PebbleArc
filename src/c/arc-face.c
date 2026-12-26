@@ -309,6 +309,10 @@ static void prv_fill_dark_half(GContext *ctx) {
 
 enum { ADV_TIME, ADV_DATE, ADV_BADGE };
 
+// Per-character draw boxes get this much extra width purely to keep the renderer's overflow test
+// from firing; layout still advances by the measured width.
+#define TEXT_BOX_SLACK 40
+
 static int16_t prv_utf8_len(uint8_t c) {
   if (c < 0xC0) return 1;
   if (c < 0xE0) return 2;
@@ -316,12 +320,13 @@ static int16_t prv_utf8_len(uint8_t c) {
   return 4;
 }
 
-// Advances measured from the shipped TTFs with PIL. Digits are tabular in both fonts.
-// time.ttf em 74: digit 40, ':' 18.5. date.ttf em 24: digit 13, '/' 9.5, '-' 8, '(' ')' 7.6,
-// CJK 24 (full width), '%' 21.5, '~' 12.8, 'C' 15, '°' 8.4. The badge font is date.ttf at em 14.
+// Advances measured from the shipped TTFs (fontTools, advance_width * em / units_per_em) and
+// rounded up. Digits are tabular in both fonts. time.ttf em 74: digit 39.6, ':' 18.5. date.ttf
+// em 24: digit 12.8, '/' 9.5, '-' 8, '(' ')' 7.6, CJK 24 (full width), '%' 21.5, '~' 12.8,
+// 'C' 15, '°' 8.4. The badge font is date.ttf at em 14, scaled by the same table.
 static int16_t prv_date24_adv(uint8_t c, int16_t n) {
   if (n >= 3) return 24;
-  if (n == 2) return 8;
+  if (n == 2) return 9;
   if (c >= '0' && c <= '9') return 13;
   switch (c) {
     case '/': return 10;
@@ -330,14 +335,14 @@ static int16_t prv_date24_adv(uint8_t c, int16_t n) {
     case ')': return 8;
     case '%': return 22;
     case '~': return 13;
-    case 'C': return 15;
+    case 'C': return 16;
     default: return 13;
   }
 }
 
 static int16_t prv_adv(int kind, const uint8_t *s, int16_t n) {
   if (kind == ADV_TIME) {
-    return (s[0] == ':') ? 18 : 40;
+    return (s[0] == ':') ? 19 : 40;
   }
   int16_t base = prv_date24_adv(s[0], n);
   return (kind == ADV_BADGE) ? (int16_t)((base * 14 + 12) / 24) : base;
@@ -368,7 +373,10 @@ static void prv_draw_text(GContext *ctx, const char *text, GFont font, int kind,
     }
     const Palette *pal = prv_pal_at((int16_t)(x + adv / 2), (int16_t)(y + h / 2));
     graphics_context_set_text_color(ctx, muted ? pal->muted : pal->ink);
-    graphics_draw_text(ctx, one, font, GRect(x, y, adv, h),
+    // GTextOverflowModeFill truncates with an ellipsis exactly like TrailingEllipsis, so a box as
+    // narrow as the advance turns ':' or '°' into '…' whenever the real advance rounds up. The box
+    // is only the fit test: the glyph still starts at x, so it is widened instead of repositioned.
+    graphics_draw_text(ctx, one, font, GRect(x, y, (int16_t)(adv + TEXT_BOX_SLACK), h),
                        GTextOverflowModeFill, GTextAlignmentLeft, NULL);
     x += adv;
     p += n;
@@ -564,9 +572,10 @@ static void prv_draw_hand(GContext *ctx) {
 static void prv_face_draw(Layer *layer, GContext *ctx) {
   prv_update_split();
 
-  // Light underneath, then the dark half painted over it. There is no clipping API in this SDK,
-  // so the second region has to be drawn as a filled shape rather than by masking a repaint.
-  graphics_context_set_fill_color(ctx, s_palette_light.background);
+  // In split mode s_pal is pinned to light, so this stays the light ground that the dark half is
+  // painted over. There is no clipping API in this SDK, so the second region has to be drawn as a
+  // filled shape rather than by masking a repaint.
+  graphics_context_set_fill_color(ctx, s_pal->background);
   graphics_fill_rect(ctx, layer_get_bounds(layer), 0, GCornerNone);
   if (s_theme_mode == THEME_SPLIT) {
     prv_fill_dark_half(ctx);

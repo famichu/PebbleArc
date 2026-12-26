@@ -53,12 +53,16 @@ The hour hand is the boundary: the half clockwise-ahead of it is light, the othe
   clockwise from 12, cached per frame by `prv_update_split()`. No division: the sign is enough.
 - **There is no clipping API in this SDK** (no `graphics_context_set_clip_rect`; `layer_set_clips`
   is only a boolean for child layers) and **no text measurement** (no `graphics_text_size`, no
-  `TextMeasured`). So the background is painted as light, then the dark half drawn over it as a
-  74-point `gpath` sector of radius 190, and strings are laid out **one character at a time** by
-  `prv_draw_text()` using advances measured offline from the shipped TTFs (time em 74: digit 40,
-  ':' 18.5 — date em 24: digit 13, '/' 10, '-'/'('/')' 8, CJK 24, '%' 22, '~' 13, 'C' 15, '°' 8;
-  badge is date.ttf at em 14, scaled). Digits are tabular in both fonts, which is what makes this
-  tractable.
+  `TextMeasured`). So the background is painted as `s_pal->background` (light in split mode, dark
+  in dark mode), then the dark half drawn over it as a 74-point `gpath` sector of radius 190, and
+  strings are laid out **one character at a time** by `prv_draw_text()` using advances measured
+  offline from the shipped TTFs (time em 74: digit 40, ':' 19 — date em 24: digit 13, '/' 10,
+  '-'/'('/')' 8, CJK 24, '%' 22, '~' 13, 'C' 16, '°' 9; badge is date.ttf at em 14, scaled).
+  Digits are tabular in both fonts, which is what makes this tractable.
+- **`GTextOverflowModeFill` truncates with an ellipsis** — pebble.h:5122 defines it as "acts like
+  GTextOverflowModeTrailingEllipsis". A box exactly as wide as the advance turns any glyph whose
+  true advance rounds up (':' at 18.5, '°' at 8.4) into `…`, so every character is drawn into a box
+  of `advance + TEXT_BOX_SLACK` and only *positioned* by the advance.
 - Both icon ink variants are loaded permanently (`s_icons[2][IC_COUNT]`) because a split face
   needs light and dark artwork on screen at the same time.
 - `prv_apply_theme()` pins `s_pal` to light in split mode; every draw call goes through
