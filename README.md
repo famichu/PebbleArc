@@ -61,16 +61,29 @@ to `src/pkjs/index.js` over the config-message channel (`Pebble.sendMessage` / `
 Note that declaring `configPage` **disables** the legacy `showConfiguration` / `webviewclosed`
 flow — a `pebblejs://close#` redirect would be silently discarded.
 
-Changes apply live and persist in `localStorage`:
+Changes apply live, and are mirrored into the watch's own persist flash so a cold start draws the
+right theme before PebbleKit JS has booted:
 
 - **Date layout** — Japanese or US, both with slashes
 - **Hide the year**
-- **Theme** — light, dark, or solar (dark between sunset and sunrise; the watch evaluates this
-  itself from the timestamps, so it keeps working between refreshes)
+- **Theme** — light, dark, solar (dark between sunset and sunrise; the watch evaluates this itself
+  from the timestamps, so it keeps working between refreshes), or **split**
 - **Second hand** — off / 30 / 15 / 10 / 5 s / every second
 - **Second hand only while the backlight is on** — also stops waking the watch for it in the dark
 - **Status slots** — left / centre / right, each none, steps, phone battery or weather
 - **Temperature unit** — follow the phone, or force °C / °F (converted phone-side from Celsius)
+
+### Split theme
+
+`split` uses the hour hand as the boundary: the half clockwise-ahead of it is light and the rest is
+dark, so at 06:00 the left side is light, at 12:00 the right, at 03:00 below and at 09:00 above,
+with the line swinging half a degree each minute.
+
+The face is drawn entirely with the light palette and `prv_remap_dark_half()` then inverts the dark
+half in the captured frame buffer (gabbro stores one `GColor8` per pixel, and the two themes differ
+in only four palette indices). That is what lets a glyph straddling the line come out half one
+theme and half the other — the SDK has no clipping rectangle, so masking a glyph per side is not
+possible. Anything outside those four indices, notably the yellow charging bolt, is untouched.
 
 ## Power notes
 
@@ -179,6 +192,11 @@ a 45-degree anti-diagonal (light upper-left, dark lower-right) and masked to a c
 
 `pebble publish` infers the platform from the filename prefix, so keep the `gabbro_` names. These
 are **separate from `menuIcon`**, which only drives the on-watch launcher and Watchfaces list.
+
+`docs/split.png` is a real capture of the split theme instead of a composite. It was shot at
+19:30:00, where the hour hand puts the boundary exactly on the 45-degree anti-diagonal (light
+upper-left, dark lower-right) and the second hand points at twelve, so it can stand in for
+`store/gabbro_split.png` without any assembly.
 
 ```sh
 python dev/make_store_assets.py
